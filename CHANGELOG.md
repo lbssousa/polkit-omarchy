@@ -6,6 +6,24 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A Cancel pill under the card, shown once the pointer moves or the scrim
+  is clicked, and hidden again while typing (omacom/omarchy#20559). The
+  password field selects with the mouse and shows a text cursor.
+- Omarchy's fingerprint setup polkit action
+  (`org.omarchy.setup-security-fingerprint-enroll`) is labelled with its
+  reason alone, translated through the shell's catalog (omacom/omarchy#20972).
+
+### Fixed
+
+- A pkexec prompt that pkexec cut inside the executable's name still matches
+  the label its program asked for (omacom/omarchy#20972).
+
+### Changed
+
+- Based on Omarchy 4.6.0-rc2 (was main at a30167e).
+
 ## [0.4.0] - 2026-11-27
 
 ### Added

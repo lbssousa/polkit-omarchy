@@ -119,3 +119,18 @@ test("fingerprintScanFailed: a failed scan while the reader owns the dialog", ()
   assert.equal(scan({ supplementary: "Please touch the device." }), false)
   assert.equal(scan({ supplementary: "Tap the token", securityKeyCues: ["Tap the token"] }), false)
 })
+
+// omacom/omarchy#20972: the fingerprint setup policy's message, and a pkexec
+// prompt cut inside the executable's name.
+test("the fingerprint setup policy message is translated and hides the command", () => {
+  const tr = key => key === "fingerprint.authorize" ? "Opsæt fingeraftryksgodkendelse" : key
+  assert.equal(M.authorizationLabel("Set up fingerprint authentication", tr), "Opsæt fingeraftryksgodkendelse")
+  assert.equal(M.promptProgram("Set up fingerprint authentication"), "")
+})
+
+test("a bare program name matches a prompt cut inside the executable name", () => {
+  const cut = exe => "Authentication is needed to run `" + exe.slice(0, 38) + " ... " + exe.slice(-37) + "' as the super user"
+  const want = { program: "omarchy-setup-security-fingerprint-enroll enroll right-index-finger", label: "Set up fingerprint authentication", until: 1000 }
+  assert.equal(M.expectedLabel(cut("/usr/share/omarchy/bin/omarchy-setup-security-fingerprint-enroll enroll right-index-finger"), want, 500), "Set up fingerprint authentication")
+  assert.equal(M.expectedLabel(cut("/usr/share/omarchy/bin/unomarchy-setup-security-fingerprint-enroll enroll right-index-finger"), want, 500), "")
+})
