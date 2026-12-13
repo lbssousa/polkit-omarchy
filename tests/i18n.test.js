@@ -37,7 +37,6 @@ test("the language list matches the installed Omarchy, when there is one", (t) =
 
 test("English names the strings the agent asks for", () => {
   assert.deepEqual(english, {
-    "polkit.touchSecurityKey": "Touch your security key",
     "polkit.enterPin": "Enter PIN",
   })
 })

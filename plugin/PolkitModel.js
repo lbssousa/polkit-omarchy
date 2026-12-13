@@ -3,6 +3,17 @@ function promptLooksFingerprint(text) {
   return s.indexOf("finger") !== -1 || s.indexOf("fprint") !== -1 || s.indexOf("swipe") !== -1
 }
 
+// pam_u2f's cue, sent only while a plugged-in key waits for its touch.
+function promptLooksSecurityKey(text) {
+  return /touch the (device|fido)/i.test(String(text || ""))
+}
+
+// A key's PIN must not be asked for as a password: a password typed there is
+// spent as a failed PIN attempt, and a key locks itself after eight.
+function promptLooksPin(text) {
+  return /enter the pin/i.test(String(text || ""))
+}
+
 function fingerprintConfiguredFromPamConfig(raw) {
   // Fingerprint is available whenever pam_fprintd appears anywhere in the auth
   // stack — it need not be the first module. A clamshell gate (pam_exec) may
@@ -17,148 +28,44 @@ function fingerprintConfiguredFromPamConfig(raw) {
   return false
 }
 
-function messageLooksSecurityKey(text, cues) {
-  // pam_u2f's default cue is "Please touch the device."; cue_prompt= can
-  // change it. A configured cue is matched exactly, before the usual words
-  // for a FIDO key.
-  var trimmed = String(text || "").replace(/^\s+|\s+$/g, "").toLowerCase()
-  var configured = cues || []
-  for (var i = 0; trimmed && i < configured.length; i++) {
-    if (String(configured[i]).replace(/^\s+|\s+$/g, "").toLowerCase() === trimmed) return true
-  }
-  if (promptLooksFingerprint(text)) return false
-  var s = String(text || "").toLowerCase()
-  return s.indexOf("touch") !== -1 || s.indexOf("security key") !== -1
-    || s.indexOf("u2f") !== -1 || s.indexOf("fido") !== -1
-}
-
-function passiveAuthModules(raw) {
-  // The auth modules that wait on hardware instead of asking for a response,
-  // in stack order: "fingerprint" (pam_fprintd) and "security-key" (pam_u2f).
-  var out = []
-  var lines = String(raw || "").split("\n")
-  for (var i = 0; i < lines.length; i++) {
-    var line = lines[i].replace(/^\s+|\s+$/g, "")
-    if (!line || line.charAt(0) === "#") continue
-    if (!line.match(/^auth\s+/)) continue
-    var kind = line.indexOf("pam_fprintd.so") !== -1 ? "fingerprint"
-      : line.indexOf("pam_u2f.so") !== -1 ? "security-key" : ""
-    if (kind && out.indexOf(kind) === -1) out.push(kind)
-  }
-  return out
-}
-
 function securityKeyConfiguredFromPamConfig(raw) {
-  return passiveAuthModules(raw).indexOf("security-key") !== -1
+  return /^\s*auth\s.*pam_u2f\.so/m.test(String(raw || ""))
 }
 
-function pamTokens(line) {
-  // Split a pam.d line as Linux-PAM does: "[...]" is one token with only \]
-  // escaped, only space, tab and newline separate, and '#' ends the line.
-  var s = String(line || "").split("#")[0]
-  var out = []
-  var i = 0
-  while (i < s.length) {
-    while (i < s.length && /[ \t\n]/.test(s.charAt(i))) i++
-    if (i >= s.length) break
-    var token = ""
-    if (s.charAt(i) === "[") {
-      for (i++; i < s.length && s.charAt(i) !== "]"; i++) {
-        if (s.charAt(i) === "\\" && s.charAt(i + 1) === "]") i++
-        token += s.charAt(i)
-      }
-      i++
-    } else {
-      for (; i < s.length && !/[ \t\n]/.test(s.charAt(i)); i++) token += s.charAt(i)
-    }
-    out.push(token)
-  }
-  return out
-}
-
-function securityKeyCuesFromPamConfig(raw) {
-  // The cue_prompt= arguments of pam_u2f, bare (cue_prompt=Tap) or in
-  // brackets ([cue_prompt=Tap the token]).
-  var out = []
-  var lines = String(raw || "").split("\n")
-  for (var i = 0; i < lines.length; i++) {
-    var tokens = pamTokens(lines[i])
-    if (tokens[0] !== "auth" || !/(^|\/)pam_u2f\.so$/.test(tokens[2] || "")) continue
-    for (var j = 3; j < tokens.length; j++) {
-      if (tokens[j].indexOf("cue_prompt=") !== 0) continue
-      var cue = tokens[j].slice("cue_prompt=".length)
-      if (cue && out.indexOf(cue) === -1) out.push(cue)
-    }
-  }
-  return out
-}
-
-// Which method owns the dialog while PAM waits on hardware. These live here
-// rather than in QML bindings so tests/ can check the property that matters:
-// a password prompt from PAM (`responseRequired`) is never hidden. `s` holds
-// the dialog's state: dialogVisible, responseRequired, submitted, errorFlash,
-// supplementary (PAM's info message), securityKeyConfigured, securityKeyFirst,
-// securityKeyCues (pam_u2f's cue_prompt values), fingerprintConfigured and
-// laptopClosed.
-function waitingOnHardware(s) {
-  return !!s.dialogVisible && !s.responseRequired && !s.submitted && !s.errorFlash
-}
-
-// pam_u2f blocks until the key is touched and asks for nothing — at most an
-// info message ("Please touch the device." with `cue`). A cue tells us for
-// sure; without one, go by the PAM stack (u2f first, or the fingerprint
-// reader out of the way).
+// Which icon touch mode shows: the key from pam_u2f's cue on, or from the start
+// without a reader, as the cue takes a moment to come; else the fingerprint.
+// `s` holds the dialog's state: dialogVisible, responseRequired, submitted,
+// errorFlash, supplementary (PAM's info message), securityKeyConfigured and
+// fingerprintReady (a sensor is enrolled and the lid is open).
 function securityKeyMode(s) {
-  if (!waitingOnHardware(s)) return false
-  if (messageLooksSecurityKey(s.supplementary, s.securityKeyCues)) return true
-  if (!s.securityKeyConfigured || promptLooksFingerprint(s.supplementary)) return false
-  // pam_u2f's cue is never translated but pam_fprintd's messages are, so any
-  // other message while the reader is reachable is the reader's.
-  if (s.fingerprintConfigured && !s.laptopClosed) return !!s.securityKeyFirst && !s.supplementary
-  return true
+  return promptLooksSecurityKey(s.supplementary) || (!!s.securityKeyConfigured && !s.fingerprintReady)
 }
 
-// Whether an answer is still being checked after PAM's flow changed. `s`
-// holds submitted, responseRequired, supplementary, securityKeyCues and
-// messageChanged (PAM sent a new info message). PAM asking again ends the check; so does a new
-// touch cue, since PAM then took the answer (pam_u2f's PIN with
-// `pinverification`) and waits on the key instead.
-function stillSubmitted(s) {
-  if (!s.submitted || s.responseRequired) return false
-  return !(s.messageChanged && messageLooksSecurityKey(s.supplementary, s.securityKeyCues))
+// Whether PAM waits on a touch, so the icon replaces the password field. It
+// lives here rather than in a QML binding so tests/ can check the property
+// that matters: a prompt from PAM (`responseRequired`) is never hidden.
+function touchMode(s) {
+  return (securityKeyMode(s) || !!s.fingerprintReady)
+    && !!s.dialogVisible && !s.responseRequired && !s.submitted && !s.errorFlash
 }
 
-// Whether an answer just sent shows as being checked. `s` holds prompt (what
-// PAM asked), supplementary and securityKeyCues. On a later attempt the cue
-// after the PIN repeats the last attempt's, and a message that doesn't change
-// isn't signaled, so stillSubmitted() would never end the check: go straight
-// to the key instead.
-function submittedByAnswer(s) {
-  return !(promptAsksPin(s.prompt) && messageLooksSecurityKey(s.supplementary, s.securityKeyCues))
-}
-
-// Fingerprint owns the dialog while PAM waits on the reader (lid open, sensor
-// enrolled), unless it's the security key being waited on.
-function fingerprintMode(s) {
-  return !!s.fingerprintConfigured && !s.laptopClosed && waitingOnHardware(s) && !securityKeyMode(s)
+// Whether an answer just sent shows as being checked. On a later attempt the
+// cue after the PIN repeats the last one, and a message that doesn't change
+// isn't signaled: go straight to the key.
+function submittedByAnswer(prompt, supplementary) {
+  return !(promptLooksSecurityKey(supplementary) && promptLooksPin(prompt))
 }
 
 // pam_fprintd reports a scan that didn't work (no match, or a retry such as a
 // swipe that was too fast) as a PAM error message, in the user's language, and
 // prompts for the next try ("Place your finger on …") with an info one. `s`
-// holds fingerprintMode, supplementary, supplementaryIsError and
-// securityKeyCues. Only a failed scan while the reader owns the dialog gets the
-// feedback; a security key cue never does.
+// holds fingerprintMode, supplementary and supplementaryIsError. Only a failed
+// scan while the reader owns the dialog gets the feedback; a security key cue
+// never does.
 function fingerprintScanFailed(s) {
   if (!s.fingerprintMode || !s.supplementaryIsError) return false
-  var text = String(s.supplementary || "").replace(/^\s+|\s+$/g, "")
-  return text !== "" && !messageLooksSecurityKey(text, s.securityKeyCues)
-}
-
-// pam_u2f with pinverification asks "Please enter the PIN:" instead of the
-// password.
-function promptAsksPin(prompt) {
-  return /\bPIN\b/.test(String(prompt || ""))
+  var text = String(s.supplementary || "").trim()
+  return text !== "" && !promptLooksSecurityKey(text)
 }
 
 // pkexec's prompt, with its command line between a backtick and a quote. The
@@ -246,18 +153,14 @@ function authorizationLabel(message, tr, agentName) {
 if (typeof module !== "undefined") {
   module.exports = {
     promptLooksFingerprint: promptLooksFingerprint,
+    promptLooksSecurityKey: promptLooksSecurityKey,
+    promptLooksPin: promptLooksPin,
     fingerprintConfiguredFromPamConfig: fingerprintConfiguredFromPamConfig,
-    messageLooksSecurityKey: messageLooksSecurityKey,
-    waitingOnHardware: waitingOnHardware,
-    securityKeyMode: securityKeyMode,
-    stillSubmitted: stillSubmitted,
-    submittedByAnswer: submittedByAnswer,
-    fingerprintMode: fingerprintMode,
-    fingerprintScanFailed: fingerprintScanFailed,
-    passiveAuthModules: passiveAuthModules,
     securityKeyConfiguredFromPamConfig: securityKeyConfiguredFromPamConfig,
-    securityKeyCuesFromPamConfig: securityKeyCuesFromPamConfig,
-    promptAsksPin: promptAsksPin,
+    securityKeyMode: securityKeyMode,
+    touchMode: touchMode,
+    submittedByAnswer: submittedByAnswer,
+    fingerprintScanFailed: fingerprintScanFailed,
     singleLine: singleLine,
     authorizationLabel: authorizationLabel,
     promptProgram: promptProgram,
