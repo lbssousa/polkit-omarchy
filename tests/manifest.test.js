@@ -50,6 +50,7 @@ test("the agent takes its mode decisions from the tested functions", () => {
   assert.match(agent, /PolkitModel\.securityKeyMode\(modeState\)/)
   assert.match(agent, /PolkitModel\.fingerprintMode\(modeState\)/)
   assert.match(agent, /submitted = PolkitModel\.stillSubmitted\(/)
+  assert.match(agent, /submitted = PolkitModel\.submittedByAnswer\(/)
   assert.match(agent, /if \(PolkitModel\.fingerprintScanFailed\(/)
   // No second, untested copy of the rule.
   assert.doesNotMatch(agent, /messageLooksSecurityKey/)

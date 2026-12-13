@@ -387,7 +387,11 @@ Item {
     }
     var flow = polkitAgent.flow
     if (!flow || !flow.isResponseRequired) return
-    submitted = true
+    submitted = PolkitModel.submittedByAnswer({
+      prompt: currentPrompt,
+      supplementary: currentSupplementary,
+      securityKeyCues: securityKeyCues
+    })
     errorFlash = false
     flow.submit(passwordInput.text)
     passwordInput.text = ""

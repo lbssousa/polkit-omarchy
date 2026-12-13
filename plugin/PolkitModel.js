@@ -128,6 +128,15 @@ function stillSubmitted(s) {
   return !(s.messageChanged && messageLooksSecurityKey(s.supplementary, s.securityKeyCues))
 }
 
+// Whether an answer just sent shows as being checked. `s` holds prompt (what
+// PAM asked), supplementary and securityKeyCues. On a later attempt the cue
+// after the PIN repeats the last attempt's, and a message that doesn't change
+// isn't signaled, so stillSubmitted() would never end the check: go straight
+// to the key instead.
+function submittedByAnswer(s) {
+  return !(promptAsksPin(s.prompt) && messageLooksSecurityKey(s.supplementary, s.securityKeyCues))
+}
+
 // Fingerprint owns the dialog while PAM waits on the reader (lid open, sensor
 // enrolled), unless it's the security key being waited on.
 function fingerprintMode(s) {
@@ -242,6 +251,7 @@ if (typeof module !== "undefined") {
     waitingOnHardware: waitingOnHardware,
     securityKeyMode: securityKeyMode,
     stillSubmitted: stillSubmitted,
+    submittedByAnswer: submittedByAnswer,
     fingerprintMode: fingerprintMode,
     fingerprintScanFailed: fingerprintScanFailed,
     passiveAuthModules: passiveAuthModules,

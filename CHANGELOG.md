@@ -6,6 +6,12 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- With a security key that asks for a PIN, the second attempt after a wrong
+  password shows the key while it waits for the touch, instead of staying on
+  "Checking..." (omacom/omarchy#16094).
+
 ## [0.5.0] - 2026-12-01
 
 ### Added
