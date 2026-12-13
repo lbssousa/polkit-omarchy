@@ -6,6 +6,20 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- While PAM waits for the security key, the dialog shows just a key icon, in
+  the same square as the fingerprint, as in omacom/omarchy#16094. The
+  "Touch your security key" text and the pulsing key are gone.
+- With both a key and a reader, the fingerprint shows until the key's cue
+  arrives, also when pam_u2f comes first.
+
+### Removed
+
+- `cue_prompt` is no longer read from `/etc/pam.d/polkit-1`. With a reachable
+  reader, or after a PIN, a custom cue doesn't show the key. Omarchy's setup
+  never writes one.
+
 ### Fixed
 
 - With a security key that asks for a PIN, the second attempt after a wrong

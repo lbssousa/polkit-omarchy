@@ -19,7 +19,7 @@ which this plugin is a copy of, report it to Omarchy as well.
 
 polkit-omarchy is a polkit authentication agent: it shows the dialog where
 the user types a password, or touches a security key, to authorize a
-privileged action. It is Omarchy's agent plus a "Touch your security key"
+privileged action. It is Omarchy's agent plus a security key
 state, so it has the same exposure as the original:
 
 **In scope:**

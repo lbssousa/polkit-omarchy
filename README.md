@@ -10,22 +10,27 @@ With `auth sufficient pam_u2f.so cue …` in `/etc/pam.d/polkit-1`, PAM
 doesn't ask for anything while it waits for the key to be touched. It at
 most sends an info message ("Please touch the device."). The stock agent
 doesn't show that message and keeps a password field on screen whose Enter
-does nothing. This agent shows a pulsing key and **Touch your security key**
-instead, the same way the stock agent shows the fingerprint sensor for
-pam_fprintd:
+does nothing. This agent shows a **key icon** instead, in the same square as
+the fingerprint the stock agent shows for pam_fprintd:
 
-- **Security key mode** is used while PAM waits without asking for a response
-  and either the info message is a touch request (pam_u2f's `cue`, or the
-  `cue_prompt` set in `/etc/pam.d/polkit-1`, whatever its wording), or
-  pam_u2f is in the stack and the fingerprint reader is unavailable. With a
-  reachable reader, pam_u2f must come before pam_fprintd, and only until
-  another message arrives: pam_fprintd's messages are translated and
-  pam_u2f's cue isn't, so any other message is the reader's.
+- **The key** shows from pam_u2f's `cue` on. Without a reachable fingerprint
+  reader it shows from the start, because the cue takes a moment to come.
+  With a reader, the fingerprint shows until the cue arrives.
 - When pam_u2f gives up (no key plugged in, timeout), pam_unix asks for the
   password and the dialog switches to the password field by itself.
 - With `pinverification=1`, pam_u2f asks "Please enter the PIN:", and the
   field shows **Enter PIN** instead of "Enter password".
 - Escape cancels, as before.
+
+Known limits, the same as in
+[omacom/omarchy#16094](https://github.com/omacom/omarchy/pull/16094), where
+this design comes from:
+
+- Keep `cue` on the pam_u2f line, as Omarchy's setup writes it. With a
+  fingerprint reader, or after a PIN, a stack without `cue` or with a custom
+  `cue_prompt` doesn't show the key.
+- With a key set up but not plugged in, the key shows briefly before the
+  password field.
 
 It only reacts to polkit authentications. Browser WebAuthn, ssh and gpg
 touches are not its business. For ssh, see
@@ -102,8 +107,8 @@ the symlink, then `omarchy-restart-shell`).
 
 ### Translations
 
-The texts this agent adds ("Touch your security key", "Enter PIN") are in
-`plugin/i18n/`, one JSON catalog per Omarchy language code, and are read with
+The text this agent adds ("Enter PIN") is in
+`plugin/i18n/`, one JSON catalog per Omarchy language code, and is read with
 Omarchy's `Commons.Translations`. The texts it shares with `omarchy.polkit`
 come from Omarchy's own catalog. To fix a translation, edit its file; the
 shell picks up the change without a restart. Apart from `en`, `pt` and

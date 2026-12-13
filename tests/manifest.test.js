@@ -48,12 +48,16 @@ test("the plugin folder holds no symlinks or executables", () => {
 
 test("the agent takes its mode decisions from the tested functions", () => {
   assert.match(agent, /PolkitModel\.securityKeyMode\(modeState\)/)
-  assert.match(agent, /PolkitModel\.fingerprintMode\(modeState\)/)
-  assert.match(agent, /submitted = PolkitModel\.stillSubmitted\(/)
-  assert.match(agent, /submitted = PolkitModel\.submittedByAnswer\(/)
+  assert.match(agent, /PolkitModel\.touchMode\(modeState\)/)
+  assert.match(agent, /submitted = PolkitModel\.submittedByAnswer\(currentPrompt, currentSupplementary\)/)
   assert.match(agent, /if \(PolkitModel\.fingerprintScanFailed\(/)
-  // No second, untested copy of the rule.
-  assert.doesNotMatch(agent, /messageLooksSecurityKey/)
+})
+
+test("the key's cue ends the check of its PIN and takes the keyboard", () => {
+  const at = agent.indexOf("function onSupplementaryMessageChanged()")
+  const handler = agent.slice(at, agent.indexOf("function onFailedChanged()"))
+  assert.match(handler, /promptLooksSecurityKey\(root\.currentSupplementary\)\) return[\s\S]*root\.submitted = false/)
+  assert.match(agent, /onTouchModeChanged: \{\s*if \(!touchMode\) return\s*passwordInput\.text = ""\s*keyCatcher\.forceActiveFocus\(\)/)
 })
 
 test("text from outside is drawn as plain text", () => {
@@ -61,27 +65,20 @@ test("text from outside is drawn as plain text", () => {
     const block = agent.slice(agent.indexOf(`id: ${id}`) - 200, agent.indexOf(`id: ${id}`) + 400)
     assert.match(block, /textFormat: Text\.PlainText/, id)
   }
-  // The placeholder shows strings from the translation catalogs. The last
-  // use is the placeholder; the one before only measures the card's width.
-  const at = agent.lastIndexOf('strings.t("polkit.touchSecurityKey")')
-  assert.ok(at > 0)
-  assert.match(agent.slice(at - 700, at), /textFormat: Text\.PlainText/, "placeholder")
 })
 
 test("the agent's own text comes from its translation catalogs", () => {
   assert.match(agent, /Commons\.Translations \{ id: strings; directory: Qt\.resolvedUrl\("i18n"\) \}/)
-  assert.match(agent, /root\.securityKeyMode \? strings\.t\("polkit\.touchSecurityKey"\)/)
-  assert.match(agent, /root\.promptAsksPin \? strings\.t\("polkit\.enterPin"\)/)
-  assert.doesNotMatch(agent, /"Touch your security key"|"Enter PIN"/)
+  assert.match(agent, /PolkitModel\.promptLooksPin\(root\.currentPrompt\) \? strings\.t\("polkit\.enterPin"\)/)
+  assert.doesNotMatch(agent, /"Enter PIN"/)
 })
 
-test("the password field stays hidden only in the two hardware states", () => {
-  assert.match(agent, /visible: !root\.securityKeyMode/)
-  assert.match(agent, /visible: !root\.fingerprintMode/)
+test("the password field is hidden only in touch mode", () => {
+  assert.match(agent, /id: cardRow\s+visible: !root\.touchMode/)
 })
 
-// A failed scan must not leave the fingerprint state: errorFlash is part of
-// the mode decision (waitingOnHardware), its own flag isn't.
+// A failed scan must not leave touch mode: errorFlash is part of the mode
+// decision (touchMode), its own flag isn't.
 test("a failed fingerprint scan keeps the fingerprint state", () => {
   const modeState = agent.slice(agent.indexOf("readonly property var modeState"), agent.indexOf("readonly property bool securityKeyMode"))
   assert.doesNotMatch(modeState, /fingerprintFlash/)

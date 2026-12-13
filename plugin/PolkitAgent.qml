@@ -60,7 +60,7 @@ Item {
   property bool failed: false
   property bool errorFlash: false
   // A fingerprint scan that didn't work: the glyph and border turn red and the
-  // card shakes, as for a wrong password, but the dialog stays in fingerprint
+  // card shakes, as for a wrong password, but the dialog stays in touch
   // mode (errorFlash would leave it) while pam_fprintd waits for the next try.
   property bool fingerprintFlash: false
   // pam_fprintd's own message for it ("Failed to match fingerprint", in the
@@ -72,12 +72,8 @@ Item {
   readonly property bool showingError: errorFlash || fingerprintFlash
   // pam_fprintd appears in the polkit PAM stack (a sensor is enrolled).
   property bool fingerprintConfigured: false
-  // pam_u2f appears in the polkit PAM stack (a FIDO security key is set up).
+  // pam_u2f appears in the polkit PAM stack (a security key is registered).
   property bool securityKeyConfigured: false
-  // pam_u2f comes before pam_fprintd, so it is the module PAM waits on first.
-  property bool securityKeyFirst: false
-  // pam_u2f's cue_prompt= values, so a custom cue still shows the key.
-  property var securityKeyCues: []
   // Lid shut right now — the reader is physically unreachable, so we fall back
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
@@ -106,11 +102,10 @@ Item {
   // waiting on the reader (lid open, sensor enrolled); the moment PAM asks for
   // a password — including immediately when the lid is shut and the clamshell
   // gate skips pam_fprintd — we switch to the password field instead.
-  // pam_u2f blocks until the key is touched and asks for nothing — at most a
-  // PAM info message ("Please touch the device." with `cue`). Show that
-  // instead of a password field whose Enter would do nothing. The decision is
-  // in PolkitModel.js, where tests check that a password prompt from PAM is
-  // never hidden.
+  // A security key owns it the same way: from pam_u2f's cue on, or from the
+  // start without a reader, as the cue takes a moment to come.
+  // Both are decided in PolkitModel.js, where tests check that a password
+  // prompt from PAM is never hidden.
   readonly property var modeState: ({
     dialogVisible: dialogVisible,
     responseRequired: responseRequired,
@@ -118,45 +113,22 @@ Item {
     errorFlash: errorFlash,
     supplementary: currentSupplementary,
     securityKeyConfigured: securityKeyConfigured,
-    securityKeyFirst: securityKeyFirst,
-    securityKeyCues: securityKeyCues,
-    fingerprintConfigured: fingerprintConfigured,
-    laptopClosed: laptopClosed
+    fingerprintReady: fingerprintConfigured && !laptopClosed
   })
   readonly property bool securityKeyMode: PolkitModel.securityKeyMode(modeState)
-  readonly property bool fingerprintMode: PolkitModel.fingerprintMode(modeState)
-  readonly property bool promptAsksPin: PolkitModel.promptAsksPin(currentPrompt)
-
-  // A hidden field keeps keyboard focus, so move it off the password field
-  // when the key takes over and drop what was typed there: otherwise typing
-  // during the touch wait went into it, hid the instruction and was sent
-  // with the next password. (Upstream: omacom/omarchy 73c3601e, PR #16094.)
-  onSecurityKeyModeChanged: {
-    if (securityKeyMode) {
-      passwordInput.text = ""
-      keyCatcher.forceActiveFocus()
-    } else {
-      Qt.callLater(refocus)
-    }
+  readonly property bool touchMode: PolkitModel.touchMode(modeState)
+  // A hidden field keeps keyboard focus, and a cue that repeats the last
+  // attempt's isn't signaled: take the keyboard off it whenever the icon takes
+  // over, so nothing typed meanwhile is sent with the next password.
+  onTouchModeChanged: {
+    if (!touchMode) return
+    passwordInput.text = ""
+    keyCatcher.forceActiveFocus()
   }
   readonly property int cardHeight: panel.height > 0 ? Math.min(fieldHeight + contentMargin * 2, panel.height - Style.gapsOut * 2) : fieldHeight + contentMargin * 2
-  // Password mode is a wide field; fingerprint mode collapses to a square that
-  // just frames the centered sensor icon; the security key prompt widens to
-  // fit its instruction, which is longer in some languages ("Toque na sua
-  // chave de segurança"), up to the screen's width. The instruction is
-  // measured by a hidden Text laid out like the shown one: TextMetrics'
-  // advanceWidth can fall short of the width a Text needs to not elide.
-  readonly property int securityKeyCardWidth: Math.ceil(touchMeasure.implicitWidth + Style.space(40) + card.contentLeftInset + card.contentRightInset)
-  readonly property int cardWidth: fingerprintMode ? cardHeight : Math.min(securityKeyMode ? Math.max(Style.space(400), securityKeyCardWidth) : Style.space(312), Math.max(Style.space(260), panel.width - Style.gapsOut * 2))
-
-  Text {
-    id: touchMeasure
-    visible: false
-    textFormat: Text.PlainText
-    font.family: root.fontFamily
-    font.pixelSize: Style.font.iconLarge
-    text: strings.t("polkit.touchSecurityKey")
-  }
+  // Password mode is a wide field; touch mode collapses to a square that just
+  // frames the centered fingerprint or key icon.
+  readonly property int cardWidth: touchMode ? cardHeight : Math.min(Style.space(312), Math.max(Style.space(260), panel.width - Style.gapsOut * 2))
 
   // A pkexec prompt always shows what it runs on a dimmer second line under
   // either the caller's reason or the default authorization heading.
@@ -185,8 +157,6 @@ Item {
   function loadPamConfig(raw) {
     fingerprintConfigured = PolkitModel.fingerprintConfiguredFromPamConfig(raw)
     securityKeyConfigured = PolkitModel.securityKeyConfiguredFromPamConfig(raw)
-    securityKeyFirst = PolkitModel.passiveAuthModules(raw)[0] === "security-key"
-    securityKeyCues = PolkitModel.securityKeyCuesFromPamConfig(raw)
   }
 
   function refreshLidState() {
@@ -225,20 +195,12 @@ Item {
 
     currentMessage = String(flow.message || "")
     currentPrompt = String(flow.inputPrompt || "")
-    var supplementary = String(flow.supplementaryMessage || "")
-    var messageChanged = supplementary !== currentSupplementary
-    currentSupplementary = supplementary
+    currentSupplementary = String(flow.supplementaryMessage || "")
     responseRequired = !!flow.isResponseRequired
     responseVisible = !!flow.responseVisible
     failed = !!flow.failed
 
-    submitted = PolkitModel.stillSubmitted({
-      submitted: submitted,
-      responseRequired: responseRequired,
-      supplementary: supplementary,
-      securityKeyCues: securityKeyCues,
-      messageChanged: messageChanged
-    })
+    if (responseRequired) submitted = false
     // Once both the message and its error flag have arrived.
     Qt.callLater(checkFingerprintFeedback)
   }
@@ -252,10 +214,9 @@ Item {
     if (key === lastSupplementaryKey) return
     lastSupplementaryKey = key
     if (PolkitModel.fingerprintScanFailed({
-      fingerprintMode: fingerprintMode,
+      fingerprintMode: touchMode && !securityKeyMode,
       supplementary: supplementary,
-      supplementaryIsError: isError,
-      securityKeyCues: securityKeyCues
+      supplementaryIsError: isError
     })) triggerFingerprintFeedback(supplementary)
   }
 
@@ -365,9 +326,9 @@ Item {
 
   function refocus() {
     if (!dialogVisible) return
-    // In fingerprint mode there is no field to type into — park focus on the
+    // In touch mode there is no field to type into — park focus on the
     // key catcher so Escape still cancels; otherwise focus the password field.
-    if (fingerprintMode || securityKeyMode) keyCatcher.forceActiveFocus()
+    if (touchMode) keyCatcher.forceActiveFocus()
     else passwordInput.forceActiveFocus()
   }
 
@@ -387,11 +348,7 @@ Item {
     }
     var flow = polkitAgent.flow
     if (!flow || !flow.isResponseRequired) return
-    submitted = PolkitModel.submittedByAnswer({
-      prompt: currentPrompt,
-      supplementary: currentSupplementary,
-      securityKeyCues: securityKeyCues
-    })
+    submitted = PolkitModel.submittedByAnswer(currentPrompt, currentSupplementary)
     errorFlash = false
     flow.submit(passwordInput.text)
     passwordInput.text = ""
@@ -452,12 +409,7 @@ Item {
     watchChanges: true
     printErrors: false
     onLoaded: root.loadPamConfig(text())
-    onLoadFailed: {
-      root.fingerprintConfigured = false
-      root.securityKeyConfigured = false
-      root.securityKeyFirst = false
-      root.securityKeyCues = []
-    }
+    onLoadFailed: root.loadPamConfig("")
     onFileChanged: reload()
   }
 
@@ -539,7 +491,15 @@ Item {
 
     function onInputPromptChanged() { root.syncFromFlow() }
     function onResponseVisibleChanged() { root.syncFromFlow() }
-    function onSupplementaryMessageChanged() { root.syncFromFlow() }
+    function onSupplementaryMessageChanged() {
+      root.syncFromFlow()
+      if (!PolkitModel.promptLooksSecurityKey(root.currentSupplementary)) return
+      // The key waits for its touch, after its PIN if it has one: end
+      // "Checking..." and take the keyboard off the hidden password field.
+      root.submitted = false
+      passwordInput.text = ""
+      Qt.callLater(root.refocus)
+    }
     function onFailedChanged() { root.syncFromFlow() }
 
     function onAuthenticationFailed() {
@@ -621,14 +581,14 @@ Item {
         }
       }
 
-      // Fingerprint mode shows just the sensor icon, centered and alone \u2014 no
+      // Touch mode shows just the fingerprint or key icon, centered and alone \u2014 no
       // padlock, no field, no prompt text.
       OpticalGlyph {
         anchors.centerIn: parent
         width: Math.round(root.fieldHeight * 0.7)
         height: width
-        visible: root.fingerprintMode
-        text: "\udb80\ude37"
+        visible: root.touchMode
+        text: root.securityKeyMode ? "\ueb11" : "\udb80\ude37"
         fontFamily: root.fontFamily
         fontSize: Math.round(root.fieldHeight * 0.7)
         color: root.showingError ? Commons.Color.polkit.textError : root.accent
@@ -636,7 +596,7 @@ Item {
 
       Row {
         id: cardRow
-        visible: !root.fingerprintMode
+        visible: !root.touchMode
         anchors.fill: parent
         anchors.topMargin: card.contentTopInset
         anchors.rightMargin: card.contentRightInset
@@ -648,8 +608,6 @@ Item {
           width: Style.space(26)
           height: root.fieldHeight
 
-          // The agent the request comes from, unless the security key is
-          // being waited on: then its pulsing key takes the place.
           Image {
             id: agentMark
             anchors.centerIn: parent
@@ -659,24 +617,14 @@ Item {
             sourceSize.width: width * 2
             sourceSize.height: height * 2
             fillMode: Image.PreserveAspectFit
-            visible: status === Image.Ready && !root.securityKeyMode
+            visible: status === Image.Ready
           }
 
           Text {
-            id: methodIcon
             anchors.fill: parent
-            visible: root.securityKeyMode || (!agentMark.visible && !root.requesterPending)
-            // Padlock for the password, a key while waiting for the security key.
-            text: root.securityKeyMode ? "\udb80\udf06" : "\uf023"
+            visible: !agentMark.visible && !root.requesterPending
+            text: "\uf023"
             color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
-
-            SequentialAnimation on opacity {
-              running: root.securityKeyMode
-              loops: Animation.Infinite
-              onStopped: methodIcon.opacity = 1
-              NumberAnimation { to: 0.35; duration: Style.duration(700); easing.type: Easing.InOutSine }
-              NumberAnimation { to: 1; duration: Style.duration(700); easing.type: Easing.InOutSine }
-            }
             font.family: root.fontFamily
             font.pixelSize: Style.font.iconLarge
             horizontalAlignment: Text.AlignHCenter
@@ -691,7 +639,6 @@ Item {
           TextInput {
             id: passwordInput
             anchors.fill: parent
-            visible: !root.securityKeyMode
             verticalAlignment: TextInput.AlignVCenter
             activeFocusOnPress: true
             selectByMouse: true
@@ -726,12 +673,9 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: root.errorFlash ? I18n.t("polkit.wrong")
-              : root.securityKeyMode ? strings.t("polkit.touchSecurityKey")
-              : root.submitted ? I18n.t("polkit.checking")
-              : root.promptAsksPin ? strings.t("polkit.enterPin") : I18n.t("polkit.enterPassword")
+            text: root.errorFlash ? I18n.t("polkit.wrong") : (root.submitted ? I18n.t("polkit.checking") : PolkitModel.promptLooksPin(root.currentPrompt) ? strings.t("polkit.enterPin") : I18n.t("polkit.enterPassword"))
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
-            opacity: root.errorFlash || root.securityKeyMode ? 1 : 0.36
+            opacity: root.errorFlash ? 1 : 0.36
             font.family: root.fontFamily
             font.pixelSize: Style.font.iconLarge
             elide: Text.ElideRight
