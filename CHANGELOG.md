@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-13
+
 ### Changed
 
 - While PAM waits for the security key, the dialog shows just a key icon, in
