@@ -103,8 +103,8 @@ test("missing fields mean 'not set', never a crash or a hidden prompt", () => {
 // What PolkitAgent.qml's syncFromFlow() does with `submitted` when PAM's
 // flow changes, starting from the dialog's state `s`.
 function sync(s, flow) {
-  const messageChanged = flow.supplementary !== s.supplementary
   const next = { ...s, ...flow }
+  const messageChanged = next.supplementary !== s.supplementary
   next.submitted = M.stillSubmitted({ ...next, messageChanged })
   return next
 }
@@ -134,6 +134,45 @@ test("a configured cue_prompt after the PIN shows the security key state", () =>
   assert.equal(s.submitted, false)
   assert.equal(M.securityKeyMode(s), true)
   assert.equal(M.fingerprintMode(s), false)
+})
+
+// What submitResponse() does with `submitted` when an answer is sent.
+function answer(s, prompt) {
+  return { ...s, submitted: M.submittedByAnswer({ ...s, prompt }) }
+}
+
+test("the same cue after the PIN of a second attempt shows the security key state", () => {
+  for (const [cue, securityKeyCues] of [["Please touch the FIDO authenticator.", []], ["Tap the token", ["Tap the token"]]]) {
+    let s = { dialogVisible: true, securityKeyConfigured: true, securityKeyCues, supplementary: "" }
+    // First attempt: the PIN, the key times out, then a wrong password.
+    s = sync(s, { responseRequired: true })
+    s = sync(answer(s, "Please enter the PIN: "), { responseRequired: false })
+    assert.equal(s.submitted, true, "no cue yet: the PIN is being checked")
+    s = sync(s, { supplementary: cue })
+    assert.equal(M.securityKeyMode(s), true)
+    s = sync(s, { responseRequired: true })
+    s = sync(answer(s, "Password: "), { responseRequired: false })
+    assert.equal(s.submitted, true, "the password is being checked")
+    // Second attempt: the message is still the old cue, so the new one
+    // changes nothing and no signal comes after the PIN.
+    s = sync({ ...s, submitted: false }, { responseRequired: true })
+    assert.equal(M.securityKeyMode(s), false)
+    s = sync(answer(s, "Please enter the PIN: "), { responseRequired: false })
+    assert.equal(M.securityKeyMode(s), true)
+  }
+})
+
+test("an answer is being checked unless it's a PIN with the key's cue still set", () => {
+  for (const prompt of ["", "Password: ", "Please enter the PIN: "]) {
+    for (const securityKeyCues of CUES) {
+      for (const supplementary of MESSAGES) {
+        const s = { prompt, securityKeyCues, supplementary }
+        const toKey = /PIN/.test(prompt) && M.messageLooksSecurityKey(supplementary, securityKeyCues)
+        assert.equal(M.submittedByAnswer(s), !toKey, JSON.stringify(s))
+      }
+    }
+  }
+  assert.equal(M.submittedByAnswer({}), true)
 })
 
 test("only a new touch cue ends the check of an answer", () => {
