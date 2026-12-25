@@ -6,6 +6,13 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The "Change how your disk is locked" request from Omarchy's Disk Lock
+  panel is titled in the shell's language, as in omacom/omarchy#24523. The
+  snapshot in `upstream/` moves to Omarchy quattro at 402f1fd7, the only
+  change to `shell/plugins/polkit/` since 4.6.0-rc2.
+
 ### Fixed
 
 - A fingerprint or security key line written as `-auth` in
