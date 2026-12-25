@@ -14,6 +14,14 @@ test("commented and non-auth lines are ignored", () => {
   assert.equal(M.securityKeyConfiguredFromPamConfig(""), false)
 })
 
+test("an optional -auth line counts like auth", () => {
+  assert.equal(M.fingerprintConfiguredFromPamConfig("-auth      sufficient   pam_fprintd.so\nauth required pam_unix.so\n"), true)
+  assert.equal(M.securityKeyConfiguredFromPamConfig("-auth sufficient pam_u2f.so cue\nauth required pam_unix.so\n"), true)
+  assert.equal(M.fingerprintConfiguredFromPamConfig("#-auth sufficient pam_fprintd.so"), false)
+  assert.equal(M.securityKeyConfiguredFromPamConfig("#-auth sufficient pam_u2f.so"), false)
+  assert.equal(M.fingerprintConfiguredFromPamConfig("-session optional pam_fprintd.so"), false)
+})
+
 test("promptLooksSecurityKey knows pam_u2f's cues and nothing else", () => {
   assert.equal(M.promptLooksSecurityKey("Please touch the device."), true)
   assert.equal(M.promptLooksSecurityKey("Please touch the FIDO authenticator."), true)

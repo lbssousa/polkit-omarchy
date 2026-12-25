@@ -6,6 +6,13 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A fingerprint or security key line written as `-auth` in
+  `/etc/pam.d/polkit-1` (as Aurora's Touch ID setup does) is recognised, so
+  the dialog no longer shows a password field that can't be submitted while
+  PAM waits for the finger or the key. Same fix as omacom/omarchy#24645.
+
 ## [0.6.0] - 2026-12-13
 
 ### Changed
