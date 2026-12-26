@@ -18,18 +18,20 @@ function fingerprintConfiguredFromPamConfig(raw) {
   // Fingerprint is available whenever pam_fprintd appears anywhere in the auth
   // stack — it need not be the first module. A clamshell gate (pam_exec) may
   // legitimately precede it to skip fingerprint while the lid is closed.
+  // A leading "-" (as aurora-sep writes it) only makes PAM skip the line
+  // when the module is missing, so "-auth" counts as "auth".
   var lines = String(raw || "").split("\n")
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i].replace(/^\s+|\s+$/g, "")
     if (!line || line.charAt(0) === "#") continue
-    if (!line.match(/^auth\s+/)) continue
+    if (!line.match(/^-?auth\s+/)) continue
     if (line.indexOf("pam_fprintd.so") !== -1) return true
   }
   return false
 }
 
 function securityKeyConfiguredFromPamConfig(raw) {
-  return /^\s*auth\s.*pam_u2f\.so/m.test(String(raw || ""))
+  return /^\s*-?auth\s.*pam_u2f\.so/m.test(String(raw || ""))
 }
 
 // Which icon touch mode shows: the key from pam_u2f's cue on, or from the start
