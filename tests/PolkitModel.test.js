@@ -93,6 +93,13 @@ test("the fingerprint setup policy message is translated and hides the command",
   assert.equal(M.promptProgram("Set up fingerprint authentication"), "")
 })
 
+// omacom/omarchy#24523: the Disk Lock policy's message.
+test("the Disk Lock policy message is translated", () => {
+  const tr = key => key === "disklock.authorize" ? "Mudar como seu disco é trancado" : key
+  assert.equal(M.authorizationLabel("Change how your disk is locked", tr), "Mudar como seu disco é trancado")
+  assert.equal(M.authorizationLabel("Change how your disk is locked"), "Change how your disk is locked")
+})
+
 test("a bare program name matches a prompt cut inside the executable name", () => {
   const cut = exe => "Authentication is needed to run `" + exe.slice(0, 38) + " ... " + exe.slice(-37) + "' as the super user"
   const want = { program: "omarchy-setup-security-fingerprint-enroll enroll right-index-finger", label: "Set up fingerprint authentication", until: 1000 }

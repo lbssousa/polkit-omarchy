@@ -50,7 +50,7 @@ Only one polkit agent can be registered per session, so this matters.
 
 ## Upstream
 
-Based on `shell/plugins/polkit/` from **Omarchy 4.6.0-rc2**
+Based on `shell/plugins/polkit/` from **Omarchy quattro at 402f1fd7**
 (the snapshot in `upstream/`). `just diff-upstream`
 shows the changes against the installed Omarchy. That diff is what goes to
 the upstream pull request. Once Omarchy ships it, run `just unlink` and
