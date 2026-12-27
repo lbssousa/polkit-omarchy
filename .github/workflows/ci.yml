@@ -30,5 +30,6 @@ jobs:
             echo '```diff'
             diff -u upstream/PolkitModel.js plugin/PolkitModel.js || true
             diff -u upstream/PolkitAgent.qml plugin/PolkitAgent.qml || true
+            diff -u upstream/AuthenticationGate.qml plugin/AuthenticationGate.qml || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

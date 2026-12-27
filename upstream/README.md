@@ -1,7 +1,7 @@
 # Omarchy's polkit agent, as it was
 
 Unmodified copies of `shell/plugins/polkit/` from **Omarchy quattro at
-402f1fd7** (2026-12-24, omacom/omarchy#24523, after 4.6.3), which `plugin/` is based on. Omarchy is MIT licensed, like this
+8dab8cf3** (2026-12-26, omacom/omarchy#19052, after 4.6.3), which `plugin/` is based on. Omarchy is MIT licensed, like this
 project.
 
 This is the base for reviewing and for updating:

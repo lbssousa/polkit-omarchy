@@ -52,6 +52,10 @@ state, so it has the same exposure as the original:
   show together, and without a security key the fingerprint state is exactly
   Omarchy's. `tests/manifest.test.js` checks that the QML takes its decisions
   from those functions and keeps no second copy of the rule.
+- **The lock screen cancels requests.** Locking cancels a
+  pending request and new ones are rejected until the unlock, on Omarchy
+  newer than 4.6.3 (`plugin/AuthenticationGate.qml`, Omarchy's own file).
+  Older shells don't tell the agent about the lock, so there it can't.
 - **The manifest asks for nothing.** It declares no capabilities of its
   own: the shell grants the `authentication` capability through
   `clonedFrom`, from the built-in agent it replaces. The plugin folder holds

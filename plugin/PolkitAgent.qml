@@ -59,6 +59,9 @@ Item {
   property bool responseVisible: false
   property bool failed: false
   property bool errorFlash: false
+  // The private authentication store opens this only after lock discovery.
+  // Keep the agent registered so locked-session requests are rejected here.
+  property alias authenticationBlocked: authenticationGate.blocked
   // A fingerprint scan that didn't work: the glyph and border turn red and the
   // card shakes, as for a wrong password, but the dialog stays in touch
   // mode (errorFlash would leave it) while pam_fprintd waits for the next try.
@@ -85,7 +88,7 @@ Item {
   // Drives waiting their turn, as { device, label }: one card at a time.
   property var driveQueue: []
 
-  readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== ""
+  readonly property bool dialogVisible: (polkitAgent.isActive && !authenticationBlocked && !dismissed) || driveDevice !== ""
 
   onSubmittedChanged: if (submitted) hideCancel()
 
@@ -191,7 +194,7 @@ Item {
 
   function syncFromFlow() {
     var flow = polkitAgent.flow
-    if (!flow) return
+    if (!flow || authenticationBlocked || driveDevice !== "") return
 
     currentMessage = String(flow.message || "")
     currentPrompt = String(flow.inputPrompt || "")
@@ -272,6 +275,7 @@ Item {
   }
 
   function beginFlow() {
+    if (rejectBlockedRequest()) return
     // Polkit's own request takes the card; a drive being asked for waits first in line.
     if (driveDevice !== "") {
       driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
@@ -346,6 +350,7 @@ Item {
       keyCatcher.forceActiveFocus()
       return
     }
+    if (rejectBlockedRequest()) return
     var flow = polkitAgent.flow
     if (!flow || !flow.isResponseRequired) return
     submitted = PolkitModel.submittedByAnswer(currentPrompt, currentSupplementary)
@@ -363,6 +368,23 @@ Item {
     resetSnapshot()
     if (!hadDrive && flow) flow.cancelAuthenticationRequest()
     nextDrive()
+  }
+
+  function rejectBlockedRequest() {
+    return authenticationGate.rejectBlockedRequest()
+  }
+
+  AuthenticationGate {
+    id: authenticationGate
+    // Omarchy's own starts blocked. Shells up to 4.6.3 never set
+    // authenticationBlocked, so that would reject every request there. Shells
+    // that do set it as they create this service, before a request can arrive.
+    blocked: false
+    flow: polkitAgent.flow
+    onRejected: {
+      root.expected = null
+      root.dismissPolkit()
+    }
   }
 
   function triggerFailureFeedback() {
@@ -482,6 +504,7 @@ Item {
 
   Connections {
     target: polkitAgent.flow
+    enabled: !root.authenticationBlocked && root.driveDevice === ""
 
     function onIsResponseRequiredChanged() {
       root.syncFromFlow()
