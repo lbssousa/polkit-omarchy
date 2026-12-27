@@ -30,8 +30,10 @@ unlink:
 diff-base:
     -diff -u upstream/PolkitModel.js plugin/PolkitModel.js
     -diff -u upstream/PolkitAgent.qml plugin/PolkitAgent.qml
+    -diff -u upstream/AuthenticationGate.qml plugin/AuthenticationGate.qml
 
 # Show what this agent changes relative to the installed Omarchy one.
 diff-upstream:
     -diff -u /usr/share/omarchy/shell/plugins/polkit/PolkitModel.js plugin/PolkitModel.js
     -diff -u /usr/share/omarchy/shell/plugins/polkit/PolkitAgent.qml plugin/PolkitAgent.qml
+    -diff -u /usr/share/omarchy/shell/plugins/polkit/AuthenticationGate.qml plugin/AuthenticationGate.qml

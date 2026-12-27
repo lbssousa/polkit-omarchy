@@ -48,9 +48,19 @@ same thing `omarchy plugin clone` writes. The shell therefore:
 
 Only one polkit agent can be registered per session, so this matters.
 
+## While the screen is locked
+
+As in omacom/omarchy#19052, locking the screen cancels a pending request, and
+new ones are rejected until you unlock; retry the action then. This needs a
+shell that tells the agent about the lock, which Omarchy ships after 4.6.3. On
+older ones the agent works as before, without this protection.
+
+When two requests overlap, both are cancelled, on any version: Quickshell only
+exposes the newest one.
+
 ## Upstream
 
-Based on `shell/plugins/polkit/` from **Omarchy quattro at 402f1fd7**
+Based on `shell/plugins/polkit/` from **Omarchy quattro at 8dab8cf3**
 (the snapshot in `upstream/`). `just diff-upstream`
 shows the changes against the installed Omarchy. That diff is what goes to
 the upstream pull request. Once Omarchy ships it, run `just unlink` and

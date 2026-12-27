@@ -6,12 +6,21 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- Locking the screen cancels a pending request, and new ones are rejected
+  until it is unlocked, as in omacom/omarchy#19052. This needs an Omarchy
+  newer than 4.6.3; on older ones the agent works as before.
+
 ### Changed
 
 - The "Change how your disk is locked" request from Omarchy's Disk Lock
   panel is titled in the shell's language, as in omacom/omarchy#24523. The
-  snapshot in `upstream/` moves to Omarchy quattro at 402f1fd7, the only
+  snapshot in `upstream/` moved to Omarchy quattro at 402f1fd7, the only
   change to `shell/plugins/polkit/` since 4.6.0-rc2.
+- Overlapping requests are both cancelled and have to be retried, also from
+  omacom/omarchy#19052: Quickshell only exposes the newest one. The snapshot
+  in `upstream/` is now Omarchy quattro at 8dab8cf3.
 
 ### Fixed
 
